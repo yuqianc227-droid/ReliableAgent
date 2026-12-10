@@ -14,6 +14,8 @@ $env:DEEPSEEK_API_KEY = "在此填写你自己的密钥"
 python experiments/lesson01_api.py
 ```
 
+SDK 固定为 2.2.0，以兼容 Python 3.8。
+
 也可以配置自定义输入、输出上限和模型：
 
 ```powershell
