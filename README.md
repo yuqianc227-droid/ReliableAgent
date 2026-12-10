@@ -4,18 +4,18 @@
 
 ## 环境与运行（PowerShell）
 
-推荐使用 Conda 和 Python 3.12，以及有权使用的 DeepSeek API Key。首次在项目根目录运行（已有 `reliableagent` 环境时跳过 `conda create`）：
+推荐使用 Conda 和 Python 3.12，以及有权使用的 DeepSeek API Key。首次在项目根目录运行（已有 `reliable-agent` 环境时跳过 `conda create`）：
 
 ```powershell
-conda create -n reliableagent python=3.12 pip
-conda activate reliableagent
+conda create -n reliable-agent python=3.12 pip
+conda activate reliable-agent
 python --version
 python -m pip install -r requirements.txt
 $env:DEEPSEEK_API_KEY = "在此填写你自己的密钥"
 python experiments/lesson01_api.py
 ```
 
-后续打开终端时，只需执行 `conda activate reliableagent`，并重新设置当前终端的 API Key 环境变量。若 PowerShell 提示无法使用 `conda activate`，可以在 Conda 可用的终端运行 `conda init powershell`，关闭并重新打开 PowerShell。
+后续打开终端时，只需执行 `conda activate reliable-agent`，并重新设置当前终端的 API Key 环境变量。若 PowerShell 提示无法使用 `conda activate`，可以在 Conda 可用的终端运行 `conda init powershell`，关闭并重新打开 PowerShell。
 
 也可以配置自定义输入、输出上限和模型：
 

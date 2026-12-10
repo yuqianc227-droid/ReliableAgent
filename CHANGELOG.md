@@ -18,3 +18,10 @@
 
 - 根据开发环境选择，将推荐环境调整为 Conda 与 Python 3.12，并更新环境创建、激活和运行命令。
 - 保留 SDK 版本约束，避免未经验证地更改依赖；Conda 环境和真实 API 调用尚未在当前沙箱中验证。
+
+## 0.1.3 — 2026-12-08
+
+- 将项目环境规范明确为 Conda 环境 `reliable-agent`、Python 3.12.x，使用 pip 安装 `requirements.txt`。
+- 从既有 `reliableagent` 环境克隆得到 `reliable-agent`；保留原环境。无需修改源码或 OpenAI SDK 2.2.0 版本。
+- 补充忽略项目内 `env/`、`.conda/` 和 `conda-meta/` 环境目录；原有密钥与实验记录忽略规则保留。
+- 在新环境验证 Python 3.12.16、pip 26.2.2、OpenAI SDK 2.2.0、依赖一致性、语法、导入和模拟请求成功／失败路径；未进行真实 API 请求。

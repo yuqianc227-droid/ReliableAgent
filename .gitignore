@@ -7,5 +7,8 @@ __pycache__/
 *.py[cod]
 .venv/
 venv/
+env/
+.conda/
+conda-meta/
 results/*
 !results/.gitkeep
