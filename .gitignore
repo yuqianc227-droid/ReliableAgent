@@ -3,6 +3,10 @@
 !.env.example
 *.pem
 *.key
+*.p12
+*.pfx
+*.jsonl
+*.log
 __pycache__/
 *.py[cod]
 .venv/

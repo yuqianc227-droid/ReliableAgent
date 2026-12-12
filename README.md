@@ -1,4 +1,4 @@
-# ReliableAgent — V0.2.1
+# ReliableAgent — V0.2.2
 
 一个用于学习大模型 API 的最小实验：使用 OpenAI Python SDK 的 Chat Completions 接口访问 DeepSeek，并把每次实际请求的结果追加到本地 JSONL 文件。
 
@@ -59,5 +59,38 @@ python -m unittest discover -s tests -v
 python -m compileall -q src experiments tests learn
 ```
 
+## Lesson 02 请求前 Token 预算
 
+普通对话命令和 E06、E07、E08 沿用全量历史，不加载词表、不执行预算检查。
+使用任意预算或策略参数时启用本地检查。预算实验和启用预算的对话需要先准备本地词表。
 
+```powershell
+conda activate reliable-agent
+python -m pip install -r requirements.txt
+Invoke-WebRequest -Uri 'https://openaipublic.blob.core.windows.net/encodings/o200k_base.tiktoken' -OutFile 'results/o200k_base.tiktoken'
+```
+
+[DeepSeek Token 用量文档](https://api-docs.deepseek.com/zh-cn/quick_start/token_usage/)提供了离线 V4 示例包。检查到示例使用 Transformers 和 `trust_remote_code=True`，且包内未说明与当前 Flash 服务端消息模板的对应关系。本项目沿用已在 Conda 环境验证的 `tiktoken==0.14.0`，以 `o200k_base` 估算角色与正文，每条消息另加 4 Token、每个请求另加 2 Token。词表在本地做哈希校验，计数无需联网。更换模型依然使用同一通用估算器，启用时会提示限制，实际用量以 API 的 `usage` 为准。
+
+```powershell
+python experiments/lesson02_chat.py --context-strategy full_history --context-limit 4096 --max-tokens 512 --safety-margin 128
+python experiments/lesson02_chat.py --context-strategy sliding_window --context-limit 4096 --max-tokens 512 --safety-margin 128 --history-budget 512
+```
+
+输入预算等于上下文容量减去输出预算和安全余量，以上数值是人为设定的实验容量。Full History 超限时直接拒绝。Sliding Window 只取从最近往前连续且能放入两个预算的完整轮次，保留系统指令和当前输入。原始会话历史保留，已消耗用量不会随裁剪减少。拒绝记录为 `budget_rejected`、`api_called=false`，计入 `local_rejections`。`request_count` 和未知用量计数只统计实际 API 尝试。对于无预算的旧调用，`context` 为 null。
+
+```powershell
+python experiments/lesson02_budget.py --experiment E11
+python experiments/lesson02_budget.py --experiment E09 --max-tokens 512
+python experiments/lesson02_cache.py --max-tokens 128
+```
+
+| 实验 | 计划 API 调用 | 本地结果文件 |
+|---|---:|---|
+| E11 历史日志校准 | 0 | `results/lesson02_calibration.jsonl`，逐样本误差与摘要 |
+| E09 六个样本、两种策略 | 12 | `results/lesson02_budget.jsonl`，分类汇总另存 `results/lesson02_budget_summary.jsonl` |
+| E05 四组、每组三次 | 12 | `results/lesson02_cache.jsonl`，含组内次序和相邻请求实际开始间隔 |
+
+E09 在首个请求前检查每个样本的预期裁剪和信息可见性，并用固定 case ID 关联原始测试数据。它衡量虚构订单号与赠品约束的提取、拒答和编造情况。E05 观察服务端返回的缓存 Token 和耗时，组间仍可能受到服务端已有缓存影响，命中率本身无法说明延迟变化。E09、E05 需手动运行并配置已授权的 DeepSeek API Key。
+
+已运行 E11，纳入 23 条，因缺少 prompt Token 排除 1 条。MAE 为 27.83 Token，MAPE 为 36.90%，最大绝对误差 156 Token，低估 0 条。128 Token 安全余量覆盖了这批样本中观察到的低估，但无法由这批小样本确认未来余量。最大误差来自高估，意味着预算检查也可能过于保守。E09、E05 的真实指标尚未收集。

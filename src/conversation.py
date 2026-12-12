@@ -13,7 +13,10 @@ TOKEN_FIELDS = (
 
 def usage_totals(records):
     """Summarize known values and count missing measurements separately."""
+    local_rejections = sum(row.get("api_called") is False for row in records)
+    records = [row for row in records if row.get("api_called") is not False]
     totals = {
+        "local_rejections": local_rejections,
         "request_count": len(records),
         "unknown_usage_requests": sum(row["usage"] is None for row in records),
         "status_counts": dict(Counter(row["status"] for row in records)),
@@ -37,10 +40,11 @@ def usage_totals(records):
 
 
 class ConversationManager:
-    def __init__(self, client, system_prompt):
+    def __init__(self, client, system_prompt, context_manager=None):
         self.client = client
         self._system_prompt = system_prompt
         self._sessions = {}
+        self.context_manager = context_manager
 
     def create(self, session_id, history=()):
         """Create a session, optionally seeded with fixed User/Assistant pairs."""
@@ -69,15 +73,26 @@ class ConversationManager:
         session["calls"].clear()
 
     def build_messages(self, session_id, user_input):
+        return self._build_context(session_id, user_input)[0]
+
+    def _build_context(self, session_id, user_input, max_tokens=None):
+        history = self.get_history(session_id)
+        if self.context_manager is not None:
+            return self.context_manager.build(
+                self._system_prompt, history, user_input, max_output_tokens=max_tokens
+            )
         return [
             {"role": "system", "content": self._system_prompt},
-            *self.get_history(session_id),
+            *history,
             {"role": "user", "content": user_input},
-        ]
+        ], None
 
-    def send(self, session_id, user_input, max_tokens=512):
-        """Return one request record and commit complete turns only."""
-        messages = self.build_messages(session_id, user_input)
+    def send(self, session_id, user_input, max_tokens=None):
+        """Return one request or local rejection record. Commit complete turns only."""
+        if max_tokens is None:
+            max_tokens = (self.context_manager.config.max_output_tokens
+                          if self.context_manager is not None else 512)
+        messages, context = self._build_context(session_id, user_input, max_tokens)
         session = self._sessions[session_id]
         record = {
             "session_id": session_id,
@@ -97,7 +112,20 @@ class ConversationManager:
             "usage": None,
             "elapsed_seconds": None,
             "error": None,
+            "api_called": True,
+            "context": context,
         }
+        if context is not None and not context["within_budget"]:
+            subject = ("System Prompt 和当前输入" if context["required_input_tokens"] > context["input_budget"]
+                       else "完整输入")
+            record.update(
+                status="budget_rejected", api_called=False,
+                error={"type": "BudgetExceeded",
+                       "message": f"{subject}超出输入预算 {context['input_budget']}，未调用 API。"},
+            )
+            session["calls"].append({"api_called": False})
+            return record
+
         try:
             response = self.client.chat(messages, max_tokens=max_tokens)
         except LLMRequestError as exc:
@@ -125,5 +153,6 @@ class ConversationManager:
             "elapsed_seconds": record["elapsed_seconds"],
             "status": record["status"],
             "finish_reason": record["finish_reason"],
+            "context": context,
         })
         return record
