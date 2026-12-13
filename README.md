@@ -1,4 +1,4 @@
-# ReliableAgent — V0.2.2
+# ReliableAgent — V0.3.0
 
 一个用于学习大模型 API 的最小实验：使用 OpenAI Python SDK 的 Chat Completions 接口访问 DeepSeek，并把每次实际请求的结果追加到本地 JSONL 文件。
 
@@ -93,4 +93,23 @@ python experiments/lesson02_cache.py --max-tokens 128
 
 E09 在首个请求前检查每个样本的预期裁剪和信息可见性，并用固定 case ID 关联原始测试数据。它衡量虚构订单号与赠品约束的提取、拒答和编造情况。E05 观察服务端返回的缓存 Token 和耗时，组间仍可能受到服务端已有缓存影响，命中率本身无法说明延迟变化。E09、E05 需手动运行并配置已授权的 DeepSeek API Key。
 
-已运行 E11，纳入 23 条，因缺少 prompt Token 排除 1 条。MAE 为 27.83 Token，MAPE 为 36.90%，最大绝对误差 156 Token，低估 0 条。128 Token 安全余量覆盖了这批样本中观察到的低估，但无法由这批小样本确认未来余量。最大误差来自高估，意味着预算检查也可能过于保守。E09、E05 的真实指标尚未收集。
+已运行 E11，纳入 23 条，因缺少 prompt Token 排除 1 条。MAE 为 27.83 Token，MAPE 为 36.90%，最大绝对误差 156 Token，低估 0 条。128 Token 安全余量覆盖了这批样本中观察到的低估，但无法由这批小样本确认未来余量。最大误差来自高估，意味着预算检查也可能过于保守。E09 和 E05 后续均已真实运行，各有 12 条 API 成功记录。
+
+## Lesson 03 结构化输出
+
+`RetailIntent` 是教学用的电商意图模型。四个字段均须存在。`operation` 接受指定枚举，其他三个字段允许显式 `null`。非空数量须为正整数，布尔值与整数分别校验。订单号经 `str.strip()` 判断是否为空白，已填写的原文不裁剪。额外字段会导致校验失败。
+
+`LLMClient.chat(..., json_mode=True)` 启用 Chat Completions 的 JSON Mode。`StructuredOutputPipeline` 先检查结束原因和内容，再解析 JSON、拒绝重复键和非标准常量、检查根对象并执行 Pydantic V2 严格校验。校验反馈只包含固定提示、允许的字段名和错误类型，不回传原始错误值。空响应、JSON 错误和 Schema 错误可额外纠错一次。API 失败、截断或结构通过后的语义错误不触发纠错。
+
+```powershell
+conda activate reliable-agent
+python -m pip install -r requirements.txt
+python -m unittest discover -s tests -v
+python experiments/lesson03_structured.py --model deepseek-flash --max-tokens 512
+```
+
+最后一条命令需要配置 `DEEPSEEK_API_KEY`，会发起 **16–24 次**真实请求。E13 的 8 个合成任务按样本交替运行普通 Prompt（A）和 JSON Mode（B）。C 复用 B 的初次尝试，只对可纠错错误发起一次额外请求。标准答案只用于独立评估。
+
+单次请求和策略路径追加到 `results/lesson03_structured.jsonl`，汇总追加到 `results/lesson03_structured_summary.jsonl`。每次真实调用仅存一条 `attempt`，`path` 引用初次、修复和最终尝试的 ID。分策略消耗包含各路径使用的尝试，所以 B 和 C 的路径总量不能相加作为实际支出。去重消耗以真实请求单计，未知用量单独计数。API 耗时来自客户端，路径耗时为该路径各尝试总耗时之和，包含本地校验，不含其他策略的等待。
+
+策略的最终 API、JSON、Schema、单字段及任务成功率均以每组全部 8 个计划样本为分母。语义错误比例仅以最终通过 Schema 的样本为分母，纠错恢复率以实际触发的修复为分母。分母为零时比率记录为 `null`。任务成功仅表示四个字段与合成标签严格匹配。

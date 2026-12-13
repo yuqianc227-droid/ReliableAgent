@@ -28,8 +28,9 @@ class LLMClient:
             max_retries=0,
         )
 
-    def chat(self, messages, max_tokens=256):
+    def chat(self, messages, max_tokens=256, *, json_mode=False):
         """Send messages and return the answer, metadata, usage and raw response."""
+        options = {"response_format": {"type": "json_object"}} if json_mode else {}
         start = time.perf_counter()
         try:
             response = self.client.chat.completions.create(
@@ -38,6 +39,7 @@ class LLMClient:
                 max_tokens=max_tokens,
                 stream=False,
                 extra_body={"thinking": {"type": "disabled"}},
+                **options,
             )
         except Exception as exc:
             elapsed = time.perf_counter() - start
