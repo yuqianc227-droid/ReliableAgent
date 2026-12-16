@@ -1,6 +1,45 @@
-# ReliableAgent — V0.4.0
+# ReliableAgent — V0.5.0
 
-一个用于学习大模型 API 的最小实验：使用 OpenAI Python SDK 的 Chat Completions 接口访问 DeepSeek，并把每次实际请求的结果追加到本地 JSONL 文件。
+从 DeepSeek Chat Completions 到有界工具循环的教学项目。V0.5.0 已完成源码审查、离线回归和 E19 真实 API 验证。
+
+### V0.5.0 验收摘要
+
+70 项测试全部通过，编译与依赖检查通过。E17 每次 18/18，模拟模型请求 31 次，候选、准入、实际执行分别为 23、17、12。E18 每次 7/7，固定样本的本地输入估算从 701 降至 592，减少 109 Token（15.55%）。两项实验均未请求真实 API，无法据此推断实际节省。
+
+E19 在 7 个合成任务中严格通过 6 个。答案正确 6/7，工具证据与环境状态各 7/7。唯一失败的 `return` 已提交模拟退货，但模型返回 `ORD-101|returned`，预期为 `ORD-101|1`。原评分保留。16 次真实请求共 9 个工具轮次，候选、准入、执行各 11 次。输入 12,889、输出 528、总计 13,417 Token，累计 API 耗时约 14.133 秒。
+
+16 次输入估算全部偏低，MAE 为 228.75 Token，MAPE 为 29.28%，最大低估 261 Token。默认 128 Token 余量不足以覆盖已观察到的误差。以上结果用于工程验收，不能推断正式 Benchmark 上的算法收益。
+
+Lesson 07 档案包括[知识梳理](docs/lesson07/lesson07_knowledge.md)、[学习记录](docs/lesson07/lesson07_learning_record.md)和[源码与实验分析](docs/lesson07/lesson07_source_and_experiments.md)。档案保留审查时点的记录，最终修复状态见[项目状态](PROJECT_STATUS.md)。
+
+## Lesson 07 — 有界 Agent Runtime
+
+先按下文准备 Conda 环境和本地 `results/o200k_base.tiktoken` 词表。以下命令无需密钥，不请求模型。实验入口默认运行 E17，E17 和 E18 使用固定参数。
+
+```powershell
+conda activate reliable-agent
+python -m unittest discover -s tests -v
+python -m compileall -q src experiments tests
+python -m pip check
+python experiments/lesson05_runtime.py --experiment E17
+python experiments/lesson05_runtime.py --experiment E18
+```
+
+E17 用脚本化响应验证预算、协议、授权和故障中断。E18 验证工具块、ID 配对和容量边界。任一用例失败，脚本返回非零退出码。离线记录中的模型次数仅指模拟尝试，真实请求数见 `actual_api_requests`。
+
+### E19 手动运行
+
+仅在准备好消耗 API 额度并已配置 `DEEPSEEK_API_KEY` 后执行以下命令。7 个独立任务默认最多 56 次真实请求。每次只在内存中模拟业务，两个退货用例各自仅授权指定订单的一件商品，权限在进入 Handler 前消耗。
+
+```powershell
+python experiments/lesson05_runtime.py --experiment E19 --model deepseek-flash --max-model-calls 8 --max-admitted-tool-calls 12 --max-output-tokens 512 --strategy full_history --context-limit 4096 --safety-margin 128 --history-budget 512
+```
+
+前三个预算分别限制每任务的模型尝试、获准工具数和每请求最大输出。最后三项为应用层上下文容量、安全余量和旧块子预算。输入上限为容量减输出上限再减安全余量。默认 `full_history` 超限直接终止。选择 `--strategy block_sliding_window` 时，系统指令、原始用户任务和最新工具块必须完整放入输入上限，旧块按从近到远保留连续后缀，新增开销受历史子预算约束。两种策略均计入工具定义，详细机制见 [项目状态](PROJECT_STATUS.md)。
+
+判分要求模型正常结束、指定格式答案精确匹配、工具证据和最终模拟状态一致。订单查询核对状态，商品计价要求先查单价再跨轮计算，组合查询及订单比较允许任意查询顺序。缺失订单须查得 `order_not_found`，成功退货须有 `committed` 和退回数量变化，规则拒绝须有 `business_error`、`no_effect` 和不变的订单状态。
+
+结果按任务追加到 `results/lesson05_e17.jsonl`、`results/lesson05_e18.jsonl` 或 `results/lesson05_e19.jsonl`。按 `experiment_run_id` 选择一次运行。Runtime 记录包含独立 `run_id`、`task_id`、配置、完整工具定义、历史和逐轮 Trace。每轮可查发送消息、估算、响应、工具结果、计数和耗时。累计用量按已知和未知分开统计。日志在本地保留，含任务原文，请勿提交。
 
 ## Lesson 01 环境与运行（PowerShell）
 
@@ -142,4 +181,4 @@ V0.4.0 阶段验收结果如下。在线数据按唯一 `request_id` 统计。
 | E15 | 8 | 4/4 | 4 | 3,102 | 204 | 3,306 | 7.69 秒 |
 | 合计 | 14 | 10/10 | 4 | 6,458 | 466 | 6,924 | 约 15.1 秒 |
 
-E14 的 5 个候选调用全部通过 JSON 解析、Schema 校验和参数语义检查。E16 每次均通过 20/20 个场景，执行 5 次 Handler，发起 0 次 API 请求。两次历史运行复用了同一组故障场景。上述结果只用于工程正确性验收，不作为正式 Benchmark 的算法优化成果。已知问题与 V0.5 计划见 [项目状态](PROJECT_STATUS.md#已知问题)。
+E14 的 5 个候选调用全部通过 JSON 解析、Schema 校验和参数语义检查。E16 每次均通过 20/20 个场景，执行 5 次 Handler，发起 0 次 API 请求。两次历史运行复用了同一组故障场景。上述结果只用于工程正确性验收，不作为正式 Benchmark 的算法优化成果。已知问题见[项目状态](PROJECT_STATUS.md)。

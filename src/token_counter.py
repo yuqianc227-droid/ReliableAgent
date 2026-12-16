@@ -1,5 +1,6 @@
-"""Offline o200k_base estimates for plain-text chat messages."""
+"""Offline o200k_base estimates for text and tool requests."""
 
+import json
 from importlib.metadata import version
 from pathlib import Path
 from functools import lru_cache
@@ -44,6 +45,12 @@ class TokenCounter:
             4 + self.count_text(message["role"]) + self.count_text(message["content"])
             for message in messages
         )
+
+    def count_tool_request(self, messages, tools):
+        """Approximate the whole request, including null content and nested fields."""
+        payload = {"messages": messages, "tools": tools, "tool_choice": "auto"}
+        return self.count_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":"),
+                                          allow_nan=False))
 
     def info(self):
         return {

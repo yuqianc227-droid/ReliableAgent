@@ -67,7 +67,8 @@ def build_assistant_tool_message(content, calls):
 def build_tool_message(result):
     if not isinstance(result.tool_call_id, str) or ID_PATTERN.fullmatch(result.tool_call_id) is None:
         raise ValueError("Invalid tool result ID.")
-    payload = {"status": result.status}
+    payload = {"status": result.status, "effect_state": result.effect_state,
+               "handler_invoked": result.handler_invoked}
     if result.error is not None:
         payload["error"] = result.error
     if result.output is not None:
