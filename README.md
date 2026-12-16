@@ -132,4 +132,14 @@ python experiments/lesson04_tools.py --experiment E15 --model deepseek-flash --m
 
 E16 无需 API Key，故障数据和检查结果追加到 `results/lesson04_faults.jsonl`。E14、E15 需要已授权的 `DEEPSEEK_API_KEY`。E14 固定 6 次模型请求，只评估选择与参数，不执行工具。普通问候要求直接问候，缺订单号要求直接询问；多订单查询允许调换调用顺序，工具名及参数必须完整匹配。E15 有 4 个用例，每个用例最多一批工具和一次最终回答，合计 4–8 次请求。后续请求使用 `tool_choice="none"`，最终答案同时对照预期目标和实际工具返回。
 
-E14、E15 的请求与用例评估追加到 `results/lesson04_tools.jsonl`。`request` 记录包含唯一 `request_id`、模型与请求配置、原始 Tool Call、usage 和 API 耗时。`case` 引用请求 ID，记录校验后参数、执行状态、`handler_invoked`、`effect_state`、工具耗时、发给模型的工具消息及评估结果。三项实验的统计追加到 `results/lesson04_tools_summary.jsonl`。选择与任务指标按用例计，参数指标按生成调用计，API 请求、逻辑路径和工具调用各自计数。缺失用量保留为未知。E16 的通过率只衡量离线故障用例，E14、E15 的模型表现仍待实测。
+E14、E15 的请求与用例评估追加到 `results/lesson04_tools.jsonl`。`request` 记录包含唯一 `request_id`、模型与请求配置、原始 Tool Call、usage 和 API 耗时。`case` 引用请求 ID，记录校验后参数、执行状态、`handler_invoked`、`effect_state`、工具耗时、发给模型的工具消息及评估结果。三项实验的统计追加到 `results/lesson04_tools_summary.jsonl`。选择与任务指标按用例计，参数指标按生成调用计，API 请求、逻辑路径和工具调用各自计数。缺失用量保留为未知。
+
+V0.4.0 阶段验收结果如下。在线数据按唯一 `request_id` 统计。
+
+| 实验 | 真实请求 | 通过用例 | Handler 执行 | 输入 Token | 输出 Token | 总 Token | API 耗时 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| E14 | 6 | 6/6 | 0 | 3,356 | 262 | 3,618 | 7.41 秒 |
+| E15 | 8 | 4/4 | 4 | 3,102 | 204 | 3,306 | 7.69 秒 |
+| 合计 | 14 | 10/10 | 4 | 6,458 | 466 | 6,924 | 约 15.1 秒 |
+
+E14 的 5 个候选调用全部通过 JSON 解析、Schema 校验和参数语义检查。E16 每次均通过 20/20 个场景，执行 5 次 Handler，发起 0 次 API 请求。两次历史运行复用了同一组故障场景。上述结果只用于工程正确性验收，不作为正式 Benchmark 的算法优化成果。已知问题与 V0.5 计划见 [项目状态](PROJECT_STATUS.md#已知问题)。
