@@ -1,5 +1,12 @@
 # 项目状态
 
+## V0.4.0 — Native Tool Calling 与受控执行
+
+- 开发基线为 `d031182`，本地 `main` 开发前干净。Python 3.12.16、OpenAI SDK 2.2.0 和 Pydantic 2.14.4。基线 36 项通过，V0.4.0 共 54 项离线测试通过，无新增依赖。
+- 新增本地工具协议、注册表、严格参数验证、默认拒绝写入的执行器，以及可隔离的订单、商品和计算工具。工具 ID 去重范围为一个 Executor 实例，写入状态未知的调用不会自动重放。
+- E16 离线故障注入 20/20 通过，Handler 调用 5 次，API 调用 0 次。E14、E15 已通过 Mock 验证，真实调用仍待手动运行。E14 计划 6 次，E15 计划 4–8 次。
+- 本版交付范围为单次工具往返。后续 V0.5 的 Agent Loop、V0.6 的 τ²-Bench-Verified 接入和 SABER 复现仍待开发。
+
 ## V0.3.0 — Structured Output Pipeline
 
 - 基线为本地 V0.2.2 提交 `84b419a`。开发前 22 项离线测试通过，当前共 36 项通过。使用 Conda `reliable-agent`、Python 3.12.16、OpenAI SDK 2.2.0、tiktoken 0.14.0 和 Pydantic 2.14.4，`pip check` 通过。

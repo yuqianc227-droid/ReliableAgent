@@ -9,29 +9,9 @@ from pydantic import ValidationError
 
 from src.llm_client import LLMRequestError
 from src.schemas import RetailIntent
+from src.strict_json import DuplicateKey, NonstandardConstant, NonfiniteNumber, strict_json_loads
 
 REPAIRABLE = frozenset({"empty_response", "json_error", "schema_error"})
-
-
-class DuplicateKey(ValueError):
-    pass
-
-
-class NonstandardConstant(ValueError):
-    pass
-
-
-def _unique_object(pairs):
-    result = {}
-    for key, value in pairs:
-        if key in result:
-            raise DuplicateKey
-        result[key] = value
-    return result
-
-
-def _reject_constant(_):
-    raise NonstandardConstant
 
 
 @dataclass
@@ -70,11 +50,13 @@ def validate_output(attempt):
         attempt.errors = ["Response content must be text."]
         return
     try:
-        obj = json.loads(attempt.output, object_pairs_hook=_unique_object, parse_constant=_reject_constant)
+        obj = strict_json_loads(attempt.output)
     except DuplicateKey:
         attempt.errors = ["Duplicate JSON keys are forbidden."]
     except NonstandardConstant:
         attempt.errors = ["NaN and Infinity are forbidden in JSON."]
+    except NonfiniteNumber:
+        attempt.errors = ["JSON number is outside the finite floating-point range."]
     except json.JSONDecodeError as exc:
         attempt.errors = [f"Invalid JSON syntax at line {exc.lineno}, column {exc.colno}."]
     except (ValueError, RecursionError):
@@ -121,7 +103,11 @@ class StructuredOutputPipeline:
                 response_id=response.get("response_id"), finish_reason=response.get("finish_reason"),
                 usage=response.get("usage"), elapsed_seconds=response.get("elapsed_seconds"),
             )
-            validate_output(result)
+            if response.get("tool_calls"):
+                result.status = "unexpected_finish"
+                result.errors = ["Tool calls are outside the structured output pipeline."]
+            else:
+                validate_output(result)
         result.processing_seconds = perf_counter() - started
         return result
 

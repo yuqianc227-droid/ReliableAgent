@@ -1,4 +1,4 @@
-# ReliableAgent — V0.3.0
+# ReliableAgent — V0.4.0
 
 一个用于学习大模型 API 的最小实验：使用 OpenAI Python SDK 的 Chat Completions 接口访问 DeepSeek，并把每次实际请求的结果追加到本地 JSONL 文件。
 
@@ -113,3 +113,23 @@ python experiments/lesson03_structured.py --model deepseek-flash --max-tokens 51
 单次请求和策略路径追加到 `results/lesson03_structured.jsonl`，汇总追加到 `results/lesson03_structured_summary.jsonl`。每次真实调用仅存一条 `attempt`，`path` 引用初次、修复和最终尝试的 ID。分策略消耗包含各路径使用的尝试，所以 B 和 C 的路径总量不能相加作为实际支出。去重消耗以真实请求单计，未知用量单独计数。API 耗时来自客户端，路径耗时为该路径各尝试总耗时之和，包含本地校验，不含其他策略的等待。
 
 策略的最终 API、JSON、Schema、单字段及任务成功率均以每组全部 8 个计划样本为分母。语义错误比例仅以最终通过 Schema 的样本为分母，纠错恢复率以实际触发的修复为分母。分母为零时比率记录为 `null`。任务成功仅表示四个字段与合成标签严格匹配。
+
+## Lesson 04 原生工具调用与受控执行
+
+`LLMClient.chat(..., tools=registry.schemas(), tool_choice="auto")` 使用非思考模式发送原生工具定义。JSON Mode 单独使用。工具请求返回保留原始参数字符串的 `ToolCall`、可用的 Assistant 消息以及协议错误信息。只有正常以 `tool_calls` 结束并通过整批协议校验的响应才进入执行，截断或不完整的调用只用于诊断。普通文本与 JSON Mode 的默认接口兼容。[DeepSeek Tool Calls](https://api-docs.deepseek.com/guides/tool_calls/) · [Chat Completions](https://api-docs.deepseek.com/api/create-chat-completion/)
+
+开发者使用 `ToolRegistry.register(ToolDefinition(...))` 显式注册工具。`ToolExecutor.execute_batch(calls)` 先验证整批 ID，再逐个查找、解析严格 JSON、校验参数、判断授权并执行。`build_tool_round(content, calls, results)` 按 ID 构造一条 Assistant 消息和每个调用的一条工具结果。模型可见内容使用精简状态与安全输出，内部记录另存校验与执行信息。
+
+模拟环境提供订单、商品与整数分金额查询，还有默认禁用的 `return_items`。E14 和 E15 的注册表只包含只读和无状态工具。调用 ID 只在一个 Executor 实例内去重，同 ID 的不同工具名或不同原始参数字符串按冲突处理。没有可靠的写入证据时记为 `unknown`，重复 ID 不会再次调用 Handler。该机制仅覆盖当前进程内的执行会话，按不同 ID 提交的重复业务请求需要未来单独处理。
+
+```powershell
+conda activate reliable-agent
+python -m unittest discover -s tests -v
+python experiments/lesson04_tools.py --experiment E16
+python experiments/lesson04_tools.py --experiment E14 --model deepseek-flash --max-tokens 512
+python experiments/lesson04_tools.py --experiment E15 --model deepseek-flash --max-tokens 512
+```
+
+E16 无需 API Key，故障数据和检查结果追加到 `results/lesson04_faults.jsonl`。E14、E15 需要已授权的 `DEEPSEEK_API_KEY`。E14 固定 6 次模型请求，只评估选择与参数，不执行工具。普通问候要求直接问候，缺订单号要求直接询问；多订单查询允许调换调用顺序，工具名及参数必须完整匹配。E15 有 4 个用例，每个用例最多一批工具和一次最终回答，合计 4–8 次请求。后续请求使用 `tool_choice="none"`，最终答案同时对照预期目标和实际工具返回。
+
+E14、E15 的请求与用例评估追加到 `results/lesson04_tools.jsonl`。`request` 记录包含唯一 `request_id`、模型与请求配置、原始 Tool Call、usage 和 API 耗时。`case` 引用请求 ID，记录校验后参数、执行状态、`handler_invoked`、`effect_state`、工具耗时、发给模型的工具消息及评估结果。三项实验的统计追加到 `results/lesson04_tools_summary.jsonl`。选择与任务指标按用例计，参数指标按生成调用计，API 请求、逻辑路径和工具调用各自计数。缺失用量保留为未知。E16 的通过率只衡量离线故障用例，E14、E15 的模型表现仍待实测。
