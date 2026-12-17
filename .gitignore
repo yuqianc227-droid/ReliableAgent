@@ -16,3 +16,4 @@ env/
 conda-meta/
 results/*
 !results/.gitkeep
+/third_party/

@@ -1,0 +1,23 @@
+{
+  "benchmark_commit": "864350a8971a8f8ee9e7b8472e2edc380a806b0c",
+  "domain": "retail",
+  "task_set_name": "retail",
+  "task_split_name": "train",
+  "agent": "llm_agent",
+  "user": "user_simulator",
+  "model": "deepseek/deepseek-flash",
+  "model_parameters": {
+    "thinking": {"type": "disabled"},
+    "temperature": 0.0,
+    "stream": false,
+    "num_retries": 0
+  },
+  "max_steps": 200,
+  "max_errors": 10,
+  "num_trials": 1,
+  "seed": 300,
+  "max_concurrency": 1,
+  "llm_cache": false,
+  "enforce_communication_protocol": false,
+  "evaluation_type": "ALL"
+}
