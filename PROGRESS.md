@@ -4,11 +4,11 @@
 
 ## 当前总览
 - **项目名称**：ReliableAgent 2.0
-- **当前阶段**：Milestone 1 已完成；CRM-Agent-Bench customer_support 20 题 Dev 校准 Pass^1=50%，Airline=90%，MCPMark=30%。Milestone 2 尚未获授权启动。
-- **累计 API 费用本地估算**：¥3.211853；智川云实际扣费尚未从 usage log 复核。
+- **当前阶段**：Milestone 1 已完成；CRM-Agent-Bench customer_support 20 题 Dev 校准 Pass^1=50%，Airline=90%，MCPMark=30%。Milestone 2 已完成（GPuHome 10×2 C0 对照，40 请求）；Milestone 3 尚未获授权启动。
+- **累计 API 费用本地估算**：¥3.242761（含 M2 未知用量保守预留）；智川云实际扣费尚未从 usage log 复核。
 - **里程碑清单**：
 - [x] Milestone 1 (Day 1–2): 冻结 V0.6 + Airline / MCPMark Pilot；CRM fallback 20 题 Dev 校准 Pass^1=50%
-- [ ] Milestone 2 (Day 3–4): GatedAgent 无侵入包装 + C0 等价自检 + 30 组故障注入单测
+- [x] Milestone 2 (Day 3–4): GatedAgent 无侵入包装 + C0 等价自检 + 30 组故障注入 + GPuHome 10×2 对照
 - [ ] Milestone 3 (Day 5–6): 6 维风险路由器 + Tier 1/2/3 + CacheHygiene Dev 冒烟
 - [ ] Milestone 4 (Day 7–9): 7 组全量对照与消融实验
 - [ ] Milestone 5 (Day 10–11): 30 难题 Pass^4 复测 + Retail 零回归 + 95% CI 统计
@@ -230,3 +230,46 @@
 - **Top 3 Bad Cases**：① `billing_refund_01`：缺少 `get_invoice`、`process_refund`，最终状态仍为 Paid，沟通回复也未确认退款；② `billing_payment_check_01`：未调用 `check_payment` 与 `check_account_balance`，且回复称无法核实；③ `support_triage_lookup_priya_01`：期望客户 ID `CUST-1003`，实际参数 `CUST1003`，并漏报 Premium tier。初步归因分别为拒绝/无法闭环业务工具动作、缺少账户查询计划、参数精确性和证据读取失误。
 - **其余失败/排除项（严格评分）**：有效失败另有 `complex_confused_customer_01`（漏查 invoice）、`negative_escalation_01`（违反升级语义要求）、`support_triage_classify_billing_01`（未调用分类工具）、`support_triage_high_priority_escalate_01`（漏掉 fetch/classify 步骤）、`support_triage_kb_billing_01`（知识回复矛盾）、`support_triage_kb_sso_01`（遗漏 SAML/证书/IdP 关键事实）、`support_triage_lookup_priya_01`（已列在 Top 3）；`general_account_info_01` 与 `support_triage_kb_setup_01` 两题是 semantic judge 引用校验基础设施错误，不算模型失败。
 - **验收结论**：CRM-Agent-Bench customer_support Pass^1=50%，落入 RUNBOOK 45%–75% 窗口，达到 Milestone 1 饱和度基线门槛。Airline 90% 及 MCPMark 30% 仍如实保留，未读 Held-out；M1 失败归因可交接。Milestone 1 可关闭，未进入 Milestone 2。
+
+### [Milestone 2 · GatedAgent 本地实现与确定性验证] 2026-12-20 / `m2_gated_local_validation` / `fd3462ac99ad1a7f7ae48f6436e0053184ea65de`（实现未提交）
+
+- **状态**：包装器、轨迹分流、C0 行为自检和 30 组故障注入已实现并通过本地回归；RUNBOOK 要求的 10 题付费 vanilla/C0 对照尚未运行，M2 尚未验收。
+- **本次耗时与成本**：本地单测约 0.74 秒，故障注入矩阵约 0.08 秒；真实 API 请求 0，成本 ¥0.00。
+- **核心改动**：`research/harness/gated_wrapper.py`（L1–L68）以 ToolExecutor guard 接入门控，异常 fail-closed，候选轨迹与实际 handler 执行轨迹分别写入独立文件；`tests/test_gated_splitter.py`（L1–L55）检查拒绝草稿隔离、Vanilla/C0 可观察等价和路径冲突；`tests/test_fault_injection_30.py`（L1–L54）注入 30 种 gate 拒绝/异常并确认 handler 零调用。
+- **验证结果**：目标测试 4/4 通过；全量基线与新增测试 89/89 通过。离线 MockRetail 冒烟未访问网络或付费 API。Bad Case：无（当前均为合成确定性故障）。
+- **红线（付费对照启动前）**：候选 JSONL 与执行轨迹物理分流已由测试确认；Dev/Held-out 隔离需在10题 run 配置核对，当前 wrapper 本身不读取数据集；`--max-cost-rmb` 与 Tools JSON `sort_keys=True` 须由 CRM 适配器继续承载并在启动前 dry-run 检查。待完成配置和三项红线检查后再请求 GO。
+- **当前卡点**：完成 10 题 vanilla/C0 的同任务对照配置；Dev 前 20 题与 Held-out 535 题继续隔离。无模型评分，无 Top 3 Bad Case。
+
+### [Milestone 2 · 10 题 Vanilla/C0 离线等价复核] 2026-12-20 / `m2_c0_offline_10` / `fd3462ac99ad1a7f7ae48f6436e0053184ea65de`（实现未提交）
+
+- **结果**：10 个确定性 MockRetail 输入逐题由原始 AgentRuntime 与 GatedAgent C0 执行，终止原因、答案、历史、用量、计数器及去除 request_id/耗时后的轨迹全部相同，10/10 等价。C0 现在直接委托原 Runtime，不替换 guard。
+- **本次耗时与成本**：目标测试约 0.16 秒；全量 89 项约 0.73 秒；真实 API 0 次，费用 ¥0.00。无 Top 3 Bad Case（纯本地合成样本）。
+- **红线现状**：测试验证候选和 executed 文件路径不同且拒绝草稿不写入执行轨迹；付费 benchmark 的 Dev/Held-out task ID 清单仍需在其独立 run 配置中检查；CRM 适配器支持 `--max-cost-rmb` 与 `--dry-run`，Tools 参数排序实现已在 `pilot_budget.py`，但该适配器不驱动本地 GatedAgent，因此暂未声称付费对照已满足红线。
+- **下一步**：若按 RUNBOOK 执行真实 10 题基准 vanilla/C0 对照，先增加适配器运行入口并 dry-run 核对 split、硬预算、排序与轨迹物理分流，再等待 GO。当前 M2 代码与离线验收完成，付费 benchmark 验收未完成；不进入 M3。
+
+### [Milestone 2 · 混合批次轨迹隔离修正] 2026-12-20 / `m2_trace_split_mixed_batch` / `fd3462ac99ad1a7f7ae48f6436e0053184ea65de`（实现未提交）
+
+- **发现与修复**：同一批次部分 ToolCall 被拒、部分调用 handler 时，执行轨迹原先可能保留整批请求字段。现改为仅输出 `handler_invoked=True` 对应的 tool_calls/tool_results，候选文件仍分别记录各门控决策。
+- **验证**：新增混合批次回归（拒绝 ORD-202、执行 ORD-101），执行轨迹仅含 allow-me；新增目标测试 5/5，全量测试 90/90。耗时约 0.74 秒，API 请求 0，¥0.00。无模型 Bad Case。
+- **待办**：付费 benchmark 对照入口及其三项红线配置仍未实现/验证；M2 尚未完全验收，不进入 M3。
+
+### [Milestone 2 · Vanilla/C0 运行入口与付费前置核查] 2026-12-20 / `m2_c0_preflight` / `fd3462ac99ad1a7f7ae48f6436e0053184ea65de`（实现未提交）
+
+- **入口**：新增 `research/harness/compare_c0.py`，固定 10 个 MockRetail Dev task，支持 vanilla/gated_off/both、GPUHome provider、dry-run、逐题结果检查点续跑。上下文估算上限 4096 Token，输出上限 128；每次请求按该上限与 GPUHome 显示单价预留约 ¥0.001521，理论最多 120 次请求的预约约 ¥0.18252，实际仍受 `--max-cost-rmb` 熔断约束。Tools JSON 排序复用 `PilotBudget`。
+- **轨迹**：`candidate_trace.jsonl` 与 `executed_trajectory.jsonl` 是不同物理文件；C0/Vanilla 运行结束后从每题结果幂等重建 executed 文件，且只写实际调用 handler 的工具。Dev task 清单固定 10 项，Held-out 清单为空（本次是 MockRetail 本地固定集，不读取外部 held-out）。
+- **Dry-run**：`python -m research.harness.compare_c0 --run-id m2_c0_preflight --max-cost-rmb 3 --mode both --dry-run` 成功，列出 10 个 Dev task、0 个 Held-out、独立轨迹文件、排序开启和预算。真实 API 请求 0，费用 ¥0.00。
+- **验证**：全量测试 90/90；py_compile 通过。新增适配器仍未经过真实网络响应验证。M2 本地实现/干跑准备完成，实际对照待用户 GO；M3 未开始。
+- **Bad Cases / 卡点**：本地样本无失败需归因；待 GO 后验证 GPUHome 接口的真实工具调用兼容性与真实 usage 结算。
+
+### [Milestone 2 · GPuHome Vanilla/C0 10×2 对照完成] 2026-12-20 / `m2_c0_gpuhome_10x2_final` / `fd3462ac99ad1a7f7ae48f6436e0053184ea65de`（实现尚未提交）
+
+- **主表**：| 模式 | Dev 题数 | 完成 | 终止 stop | API 请求 | 输入/输出 Token | 费用估算 |
+  | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+  | Vanilla | 10 | 10 | 10 | 20 | 合并账本 29,080 / 1,800 | 合并账本 ¥0.011993 |
+  | gated_off (C0) | 10 | 10 | 10 | 20 | 同上 | 同上 |
+  Vanilla/C0 共用预算账本；40 次请求全部结算，未结算 0；单 run 耗时 69.41 秒。两模式工具调用序列 10/10 相同；自然语言答案逐字相同 0/10。独立模型调用的答案差异不能单独归因于包装器；C0 直通行为的确定性证据是 10 题离线逐项比较及单元测试。
+- **坏例与归因**：无 benchmark grader/期望答案字段，故本 run 不报告 Pass^1 或 Top 3 Bad Case；这是工具链 smoke，不是准确率评测。
+- **轨迹/隔离**：Dev task 10/10，Held-out 0 项读取；`candidate_trace.jsonl` 存在且 0 行（C0 不产生候选），`executed_trajectory.jsonl` 20 行且只记录实际 handler 调用。`request_budget.json` 40 项全 settled，硬上限 ¥3，实际预算估算 ¥0.011993，未触发熔断；Tools JSON 排序启用。
+- **连通性失败记录**：受限网络两次独立 run 各有 10 与 1 次 API Timeout/本地参数失败，另一次诊断 run 1 次 Timeout；按未知用量保守预留共 ¥0.018252。1 题网络诊断成功 2 请求 ¥0.000663。上述失败/诊断加正式 40 请求合计保守预留/估算 ¥0.030908；仅正式 run 的成功结算额为 ¥0.011993，平台钱包实际扣款尚未单独核对。正式 run 未受这些失败记录影响，使用新 run_id。
+- **代码与验收**：`research/harness/compare_c0.py` 完成 provider 预算接线、4096-token 请求上限、128-token 输出上限、dry-run、结果检查点和幂等轨迹重建。正式网络对照已完成，目标 90/90 测试此前通过；最新脚本 py_compile 和 dry-run 通过。M2 验收完成；M3 未开始。
+- **待办**：把 M2 变更纳入 Git 提交并视需要推送；若需主观任务正确率评测，另建明确评分器，避免把本 smoke 当 benchmark 准确率。
