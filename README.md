@@ -2,6 +2,10 @@
 
 从 DeepSeek Chat Completions 到有界工具循环的教学项目。V0.5.0 已完成源码审查、离线回归和 E19 真实 API 验证。
 
+## ReliableAgent 2.0 Research Harness
+
+M1 experiment code and operating protocols live in `research/adapters/`, `AGENTS.md`, `SPEC.md`, `RUNBOOK.md`, and `PROGRESS.md`. Benchmark checkouts are pinned as Git submodules; clone with `git clone --recurse-submodules` or initialize later with `git submodule update --init --recursive`. The pilot adapters are offline-safe with `--dry-run`; online GPuHome runs require `GPUHOME_API_KEY` in the process environment and an explicit `--max-cost-rmb` fuse. See `RUNBOOK.md` for milestone boundaries and GO gates.
+
 ### V0.5.0 验收摘要
 
 70 项测试全部通过，编译与依赖检查通过。E17 每次 18/18，模拟模型请求 31 次，候选、准入、实际执行分别为 23、17、12。E18 每次 7/7，固定样本的本地输入估算从 701 降至 592，减少 109 Token（15.55%）。两项实验均未请求真实 API，无法据此推断实际节省。
